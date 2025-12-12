@@ -1,0 +1,119 @@
+#version: '1.0'
+#services:
+#  shakr_external_pilot:
+#    image: topology-app:v1.1
+#    ports:
+#      - "8091:8091"
+#    networks:
+#      uav_network_1:
+#        ipv4_address: 172.18.0.2
+#
+#  arm_external_pilot:
+#    image: topology-app:v1.1
+#    ports:
+#     - "8092:8092"
+#    networks:
+#      uav_network_1:
+#        ipv4_address: 172.18.0.3
+#
+#  arm_load_operator:
+#    image: topology-app:v1.1
+#    ports:
+#     - "8093:8093"
+#    networks:
+#      uav_network_2:
+#        ipv4_address: 172.19.0.2
+#
+#networks:
+#  uav_network_1:
+#    driver: bridge
+#    ipam:
+#      config:
+#        - subnet: 172.18.0.0/24
+#          gateway: 172.18.0.1
+#  uav_network_2:
+#    driver: bridge
+#    ipam:
+#      config:
+#        - subnet: 172.19.0.0/24
+#          gateway: 172.19.0.1
+
+version: "1.1"
+services:
+  mpu-arm-operator:
+    image: michaelirey/ubuntu-with-tools
+    cap_add:
+      - NET_ADMIN
+    hostname: mpu-arm-operator
+    networks:
+      mpu-internal:
+        ipv4_address: 172.28.0.3
+    command: >-
+      sh -c "ip route del default && ip route add default via 172.28.0.2 && tail -f /dev/null"
+
+  mpu-shakr:
+    image: michaelirey/ubuntu-with-tools
+    cap_add:
+      - NET_ADMIN
+    hostname: mpu-shakr
+    networks:
+      mpu-internal:
+        ipv4_address: 172.28.0.2
+      mscn-open:
+        ipv4_address: 172.30.0.2
+    command: >-
+      sh -c "iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE &&
+      iptables -t nat -A POSTROUTING -o eth1 -j MASQUERADE &&
+      iptables -A FORWARD -i eth1 -j ACCEPT &&
+      iptables -A FORWARD -i eth0 -j ACCEPT &&
+      ip route add 172.29.0.0/16 via 172.30.0.4 && tail -f /dev/null"
+
+  mscn-connector:
+    image: michaelirey/ubuntu-with-tools
+    cap_add:
+      - NET_ADMIN
+    hostname: mscn-connector
+    networks:
+      mscn-internal:
+        ipv4_address: 172.29.0.4
+      mscn-open:
+        ipv4_address: 172.30.0.4
+    command: >-
+      sh -c "iptables -t nat -A POSTROUTING -o eth0 -j MASQUERADE &&
+      iptables -t nat -A POSTROUTING -o eth1 -j MASQUERADE &&
+      iptables -A FORWARD -i eth1 -j ACCEPT &&
+      iptables -A FORWARD -i eth0 -j ACCEPT &&
+      ip route add 172.28.0.0/16 via 172.30.0.2 && tail -f /dev/null"
+
+  mscn-shakr:
+    image: michaelirey/ubuntu-with-tools
+    cap_add:
+      - NET_ADMIN
+    hostname: mscn-shakr
+    networks:
+      mscn-internal:
+        ipv4_address: 172.29.0.5
+    command: >-
+      sh -c "ip route del default && ip route add default via 172.29.0.4 && tail -f /dev/null"
+
+networks:
+  mpu-open:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.27.0.0/16
+  mpu-internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.28.0.0/16
+  mscn-internal:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.29.0.0/16
+  mscn-open:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.30.0.0/16
